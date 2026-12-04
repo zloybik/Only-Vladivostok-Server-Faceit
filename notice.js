@@ -57,11 +57,11 @@
   }
 
   function safeGetVersion() {
-    if (!isContextValid()) return "1.9.5";
+    if (!isContextValid()) return "1.9.6";
     try {
-      return chrome.runtime.getManifest()?.version || "1.9.5";
+      return chrome.runtime.getManifest()?.version || "1.9.6";
     } catch {
-      return "1.9.5";
+      return "1.9.6";
     }
   }
 
@@ -93,6 +93,10 @@
     discordRelayRoomChat: false,
     autoSendLanguageNotice: false,
     languageNoticeText: "Hello team! English or Japanese please / 英語または日本語でお願いします",
+    enableChatTranslator: true,
+    chatTranslateTarget: "ja",
+    skipOwnChatTranslation: false,
+    translateEnglishChat: false,
     enableDiscordInbound: false,
     discordBotToken: "",
     discordBotChannelId: "",
@@ -117,6 +121,9 @@
       window.postMessage({ source: "pathfinder-bridge", config: currentConfig }, "*");
     } catch { }
     updateHudVisibility();
+    if (typeof refreshChatTranslatorOnConfigChange === "function") {
+      refreshChatTranslatorOnConfigChange();
+    }
   }
 
   try {
@@ -2359,8 +2366,8 @@
   function extractMessageText(node) {
     try {
       const clone = node.cloneNode(true);
-      // Remove author, nickname, timestamp, reactions, actions, avatar, svg, and img elements
-      clone.querySelectorAll('[class*="nickName" i], [class*="nickname" i], [class*="author" i], [class*="sender" i], [class*="time" i], [class*="timestamp" i], [class*="messageActions" i], [class*="reaction" i], [data-message-actions="true"], time, img, svg, [class*="avatar" i]').forEach(el => el.remove());
+      // Remove author, nickname, timestamp, reactions, actions, avatar, svg, img, and Pathfinder translation badges
+      clone.querySelectorAll('.pf-chat-tr-badge, [class*="nickName" i], [class*="nickname" i], [class*="author" i], [class*="sender" i], [class*="time" i], [class*="timestamp" i], [class*="messageActions" i], [class*="reaction" i], [data-message-actions="true"], time, img, svg, [class*="avatar" i]').forEach(el => el.remove());
       
       // Look for paragraph or content text (FACEIT uses span.RrW8Nq_messageText > div.paragraph)
       const contentEl = clone.querySelector('span[class*="messageText" i], div[class*="paragraph" i], [class*="contentStack" i], p, [class*="message-body" i], [class*="text-message" i], [class*="content" i]');
@@ -2473,6 +2480,198 @@
     try {
       chatObserver.observe(document.body, { childList: true, subtree: true });
     } catch {}
+  }
+
+  // --- Room Chat Auto-Translator (RU -> JP/EN) ---
+  const HAS_CYRILLIC_RE = /[\u0400-\u04FF]/;
+
+  let chatTranslatorObserver = null;
+  let activeChatTranslatorMatchId = null;
+  let chatTranslatorDebounceTimer = null;
+
+  function stopChatTranslator() {
+    if (chatTranslatorObserver) {
+      chatTranslatorObserver.disconnect();
+      chatTranslatorObserver = null;
+    }
+    if (chatTranslatorDebounceTimer) {
+      clearTimeout(chatTranslatorDebounceTimer);
+      chatTranslatorDebounceTimer = null;
+    }
+    activeChatTranslatorMatchId = null;
+  }
+
+  function getCurrentRoomMapKey(matchId) {
+    try {
+      const data = matchId ? matchDetailsCache.get(matchId) : null;
+      const rawMap = data?.voting?.map?.pick?.[0] || data?.maps?.[0] || data?.map || "";
+      if (rawMap && typeof rawMap === "string") {
+        return rawMap.replace(/^de_/i, "").toLowerCase().trim();
+      }
+    } catch {}
+    return "";
+  }
+
+  function scanAndTranslateChatMessages() {
+    if (!isContextValid()) return;
+    if (currentConfig.enableChatTranslator === false) {
+      try {
+        document.querySelectorAll(".pf-chat-tr-badge").forEach((el) => el.remove());
+      } catch {}
+      return;
+    }
+
+    const targetLang = currentConfig.chatTranslateTarget === "en" ? "en" : "ja";
+    const skipOwn = !!currentConfig.skipOwnChatTranslation;
+    const translateEn = !!currentConfig.translateEnglishChat && targetLang === "ja";
+    const mapName = getCurrentRoomMapKey(activeChatTranslatorMatchId);
+    const transKey = `${targetLang}:${mapName}:${skipOwn ? 1 : 0}:${translateEn ? 1 : 0}`;
+    const msgNodes = document.querySelectorAll(
+      'div[class*="messageItem" i], div[class*="message-item" i], div[class*="MessagePreContainer" i], div[class*="Message__Container" i], div[class*="ChatMessage" i], div[class*="MessageRow" i], li[class*="message" i]'
+    );
+    if (!msgNodes || msgNodes.length === 0) return;
+
+    const { nick: myNick } = getCurrentUserInfo();
+    const myLowerNick = (myNick || cachedMyNick || "").toLowerCase();
+    let lastKnownSender = "";
+
+    for (const node of msgNodes) {
+      const senderEl = node.querySelector(
+        'a[class*="nickName" i], [class*="nickName" i], [class*="nickname" i], [class*="author" i], [class*="sender" i], a[class*="name" i], span[class*="Sender" i]'
+      );
+      if (senderEl) {
+        const s = senderEl.textContent.replace(/\s*\d{1,2}:\d{2}.*$/, "").trim().toLowerCase();
+        if (s) lastKnownSender = s;
+      }
+
+      const isSelfNode = node.matches('[class*="self" i], [class*="own" i], [class*="outgoing" i], [class*="is-me" i], [data-is-me="true"]') ||
+                         !!node.querySelector('[class*="self" i], [class*="own" i], [class*="outgoing" i], [class*="is-me" i]') ||
+                         (myLowerNick && lastKnownSender && lastKnownSender === myLowerNick);
+
+      if (skipOwn && isSelfNode) {
+        const existingOwn = node.querySelector(".pf-chat-tr-badge");
+        if (existingOwn) existingOwn.remove();
+        node.dataset.pfTranslatedLang = transKey;
+        continue;
+      }
+
+      if (node.dataset.pfTranslating === "1") continue;
+      if (node.dataset.pfTranslatedLang === transKey && node.querySelector(".pf-chat-tr-badge")) continue;
+
+      const rawText = extractMessageText(node);
+      if (!rawText || rawText.length < 2) continue;
+
+      const textForLangCheck = rawText.replace(/^\s*\[Discord\]\s*/i, "").trim();
+      if (!textForLangCheck || textForLangCheck.length < 2) continue;
+
+      const hasCyrillic = HAS_CYRILLIC_RE.test(textForLangCheck);
+      const hasJapanese = /[\u3040-\u30ff\u4e00-\u9faf]/.test(textForLangCheck);
+      const isUrlOnly = /^https?:\/\/\S+$/i.test(textForLangCheck);
+      const hasEnglish = !hasCyrillic && !hasJapanese && !isUrlOnly && /[a-zA-Z]{3,}/.test(textForLangCheck);
+
+      if (!hasCyrillic && !(translateEn && hasEnglish)) {
+        const existingOld = node.querySelector(".pf-chat-tr-badge");
+        if (existingOld) existingOld.remove();
+        continue;
+      }
+
+      const srcTag = hasCyrillic ? "RU" : "EN";
+      node.dataset.pfTranslating = "1";
+      try {
+        chrome.runtime.sendMessage(
+          { type: "TRANSLATE_CHAT_TEXT", text: textForLangCheck, targetLang, mapName },
+          (res) => {
+            node.dataset.pfTranslating = "0";
+            if (chrome.runtime?.lastError || !res?.ok || !res?.translated) return;
+            if (!node.isConnected) return;
+            if (currentConfig.enableChatTranslator === false) return;
+
+            const existing = node.querySelector(".pf-chat-tr-badge");
+            if (existing) existing.remove();
+
+            const badge = document.createElement("div");
+            badge.className = "pf-chat-tr-badge";
+            badge.style.cssText = [
+              "margin-top: 3px",
+              "padding: 3px 7px",
+              "border-left: 2px solid #38bdf8",
+              "background: rgba(56, 189, 248, 0.11)",
+              "border-radius: 0 4px 4px 0",
+              "font-size: 11px",
+              "line-height: 1.35",
+              "color: #e0f2fe",
+              "word-break: break-word"
+            ].join(";");
+
+            const tag = document.createElement("span");
+            tag.style.cssText = "font-size: 9px; font-weight: 800; color: #38bdf8; margin-right: 5px; letter-spacing: 0.3px;";
+            tag.textContent = targetLang === "en" ? `🌐 ${srcTag}➔EN` : `🌐 ${srcTag}➔JA`;
+
+            const body = document.createElement("span");
+            body.textContent = res.translated;
+
+            badge.appendChild(tag);
+            badge.appendChild(body);
+
+            const contentTarget = node.querySelector('span[class*="messageText" i], div[class*="paragraph" i], [class*="contentStack" i], [class*="message-body" i]') || node;
+            try {
+              contentTarget.appendChild(badge);
+              node.dataset.pfTranslatedLang = transKey;
+            } catch {}
+          }
+        );
+      } catch {
+        node.dataset.pfTranslating = "0";
+      }
+    }
+  }
+
+  function initChatTranslator(matchId) {
+    if (!isContextValid() || !matchId || matchId === "index" || matchId.length < 5) return;
+    if (currentConfig.enableChatTranslator === false) {
+      stopChatTranslator();
+      return;
+    }
+
+    if (activeChatTranslatorMatchId === matchId && chatTranslatorObserver) {
+      return;
+    }
+
+    stopChatTranslator();
+    activeChatTranslatorMatchId = matchId;
+
+    const runScan = () => {
+      scanAndTranslateChatMessages();
+    };
+
+    runScan();
+
+    chatTranslatorObserver = new MutationObserver(() => {
+      if (chatTranslatorDebounceTimer) return;
+      chatTranslatorDebounceTimer = setTimeout(() => {
+        chatTranslatorDebounceTimer = null;
+        runScan();
+      }, 180);
+    });
+
+    try {
+      chatTranslatorObserver.observe(document.body, { childList: true, subtree: true });
+    } catch {}
+  }
+
+  function refreshChatTranslatorOnConfigChange() {
+    const match = location.pathname.match(/\/room\/([a-zA-Z0-9-]+)/i);
+    if (match && match[1] && match[1] !== "index" && match[1].length >= 5) {
+      if (currentConfig.enableChatTranslator === false) {
+        try {
+          document.querySelectorAll(".pf-chat-tr-badge").forEach((el) => el.remove());
+        } catch {}
+        stopChatTranslator();
+      } else {
+        initChatTranslator(match[1]);
+        scanAndTranslateChatMessages();
+      }
+    }
   }
 
   // --- Discord Inbound Bridge (Discord ➔ FACEIT Team Chat) ---
@@ -2746,11 +2945,13 @@
         }
         trySendLanguageNotice(matchId);
         initChatRelay(matchId);
+        initChatTranslator(matchId);
         initDiscordInboundBridge(matchId);
       }
     } else {
-      if (chatObserver || inboundBridgeTimer) {
+      if (chatObserver || inboundBridgeTimer || chatTranslatorObserver) {
         stopChatRelay("Left match room");
+        stopChatTranslator();
         stopDiscordInboundBridge("Left match room");
         latestMatchRoomState = null;
       }

@@ -30,6 +30,10 @@
     discordRelayRoomChat: false,
     autoSendLanguageNotice: false,
     languageNoticeText: "Hello team! English or Japanese please / 英語または日本語でお願いします",
+    enableChatTranslator: true,
+    chatTranslateTarget: "ja",
+    skipOwnChatTranslation: false,
+    translateEnglishChat: false,
     enableDiscordInbound: false,
     discordBotToken: "",
     discordBotChannelId: "",
@@ -208,6 +212,13 @@
       botTestError: (err) => `❌ 接続失敗: ${err || "Token無効"}`,
       langNoticeTitle: "チャット言語自動送信 (英語/日本語)",
       langNoticeSub: "部屋作成時に「英語・日本語希望」を自動発言",
+      chatTransTitle: "チャット自動翻訳 (RU ➔ 日本語/英語)",
+      chatTransSub: "ルームチャットのロシア語をリアルタイム自動翻訳",
+      chatTransLangTitle: "翻訳先の言語",
+      skipOwnTransTitle: "自分の発言を翻訳しない",
+      skipOwnTransSub: "自分が送信したメッセージの自動翻訳をスキップ",
+      transEnTitle: "英語メッセージも翻訳 (EN ➔ 日本語)",
+      transEnSub: "ロシア語だけでなく英語チャットも日本語に翻訳",
       btnTestLangNotice: "💬 現在の部屋でテスト発言",
       btnTestingLangNotice: "⏳ 部屋でテスト中...",
       btnTestDiscord: "🔔 Discordテスト送信",
@@ -410,6 +421,13 @@
       botTestError: (err) => `❌ Failed: ${err || "Invalid Token"}`,
       langNoticeTitle: "Language Barrier Auto-Message",
       langNoticeSub: "Automatically post 'I don't speak Russian, English please' when room forms",
+      chatTransTitle: "Room Chat Auto-Translator (RU ➔ JP/EN)",
+      chatTransSub: "Real-time translation of Russian messages in match room chat",
+      chatTransLangTitle: "Translate To",
+      skipOwnTransTitle: "Don't Translate My Messages",
+      skipOwnTransSub: "Skip auto-translating messages sent by you",
+      transEnTitle: "Translate English Chat (EN ➔ JA)",
+      transEnSub: "Also translate English chat messages into Japanese",
       btnTestLangNotice: "💬 Test Send in Current Room",
       btnTestingLangNotice: "⏳ Testing in room...",
       btnTestDiscord: "🔔 Send Test Alert",
@@ -619,6 +637,13 @@
     }
     if (document.getElementById("tLangNoticeTitle")) document.getElementById("tLangNoticeTitle").textContent = t.langNoticeTitle;
     if (document.getElementById("tLangNoticeSub")) document.getElementById("tLangNoticeSub").textContent = t.langNoticeSub;
+    if (document.getElementById("tChatTransTitle")) document.getElementById("tChatTransTitle").textContent = t.chatTransTitle;
+    if (document.getElementById("tChatTransSub")) document.getElementById("tChatTransSub").textContent = t.chatTransSub;
+    if (document.getElementById("tChatTransLangTitle")) document.getElementById("tChatTransLangTitle").textContent = t.chatTransLangTitle;
+    if (document.getElementById("tSkipOwnTransTitle")) document.getElementById("tSkipOwnTransTitle").textContent = t.skipOwnTransTitle;
+    if (document.getElementById("tSkipOwnTransSub")) document.getElementById("tSkipOwnTransSub").textContent = t.skipOwnTransSub;
+    if (document.getElementById("tTransEnTitle")) document.getElementById("tTransEnTitle").textContent = t.transEnTitle;
+    if (document.getElementById("tTransEnSub")) document.getElementById("tTransEnSub").textContent = t.transEnSub;
     if (document.getElementById("btnTestLangNotice")) document.getElementById("btnTestLangNotice").textContent = t.btnTestLangNotice;
     if (document.getElementById("btnTestDiscord")) document.getElementById("btnTestDiscord").textContent = t.btnTestDiscord;
     if (document.getElementById("btnDemoDiscord")) document.getElementById("btnDemoDiscord").textContent = t.btnDemoDiscord;
@@ -704,6 +729,11 @@
   const elAutoSendLanguageNotice = document.getElementById("autoSendLanguageNotice");
   const langNoticeCustomBody = document.getElementById("langNoticeCustomBody");
   const elLanguageNoticeText = document.getElementById("languageNoticeText");
+  const elEnableChatTranslator = document.getElementById("enableChatTranslator");
+  const chatTransLangRow = document.getElementById("chatTransLangRow");
+  const elChatTranslateTarget = document.getElementById("chatTranslateTarget");
+  const elSkipOwnChatTranslation = document.getElementById("skipOwnChatTranslation");
+  const elTranslateEnglishChat = document.getElementById("translateEnglishChat");
   const btnTestLangNotice = document.getElementById("btnTestLangNotice");
   const btnTestDiscord = document.getElementById("btnTestDiscord");
   const btnDemoDiscord = document.getElementById("btnDemoDiscord");
@@ -802,6 +832,9 @@
   function updateLanguageNoticeVisibility() {
     if (langNoticeCustomBody && elAutoSendLanguageNotice) {
       langNoticeCustomBody.style.display = elAutoSendLanguageNotice.checked ? "block" : "none";
+    }
+    if (chatTransLangRow && elEnableChatTranslator) {
+      chatTransLangRow.style.display = elEnableChatTranslator.checked ? "block" : "none";
     }
   }
 
@@ -933,6 +966,10 @@
       enableDiscordVeto: elEnableDiscordVeto ? elEnableDiscordVeto.checked : true,
       autoSendLanguageNotice: elAutoSendLanguageNotice ? elAutoSendLanguageNotice.checked : false,
       languageNoticeText: elLanguageNoticeText ? elLanguageNoticeText.value.trim() : "Hello team! English or Japanese please / 英語または日本語でお願いします",
+      enableChatTranslator: elEnableChatTranslator ? elEnableChatTranslator.checked : true,
+      chatTranslateTarget: elChatTranslateTarget ? elChatTranslateTarget.value : "ja",
+      skipOwnChatTranslation: elSkipOwnChatTranslation ? elSkipOwnChatTranslation.checked : false,
+      translateEnglishChat: elTranslateEnglishChat ? elTranslateEnglishChat.checked : false,
       enableProxy: elEnableProxy.checked,
       proxyScheme: elProxyScheme.value,
       proxyHost: elProxyHost.value.trim(),
@@ -947,6 +984,7 @@
       updateSubtogglesVisibility();
       updateDiscordVisibility();
       updateDiscordInboundVisibility();
+      updateLanguageNoticeVisibility();
       updateProxyUI(config);
     });
   }
@@ -1226,6 +1264,10 @@
     updateDiscordInboundVisibility();
     if (elAutoSendLanguageNotice) elAutoSendLanguageNotice.checked = !!config.autoSendLanguageNotice;
     if (elLanguageNoticeText) elLanguageNoticeText.value = config.languageNoticeText || "Hello team! English or Japanese please / 英語または日本語でお願いします";
+    if (elEnableChatTranslator) elEnableChatTranslator.checked = config.enableChatTranslator !== false;
+    if (elChatTranslateTarget) elChatTranslateTarget.value = config.chatTranslateTarget || "ja";
+    if (elSkipOwnChatTranslation) elSkipOwnChatTranslation.checked = !!config.skipOwnChatTranslation;
+    if (elTranslateEnglishChat) elTranslateEnglishChat.checked = !!config.translateEnglishChat;
     updateLanguageNoticeVisibility();
     updateWebhookBadge();
 
@@ -1271,6 +1313,10 @@
     elEnableDiscordVeto,
     elAutoSendLanguageNotice,
     elLanguageNoticeText,
+    elEnableChatTranslator,
+    elChatTranslateTarget,
+    elSkipOwnChatTranslation,
+    elTranslateEnglishChat,
     elEnableProxy,
     elProxyScheme,
     elProxyHost,

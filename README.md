@@ -1,4 +1,4 @@
-# 🚀 FACEIT Ping Override — Pathfinder (v1.9.5)
+# 🚀 FACEIT Ping Override — Pathfinder (v1.9.6)
 
 <p align="center">
   <img src="pathfinder-upper.png" alt="Pathfinder Upper" width="128" />
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.9.5-brightgreen.svg" alt="Version 1.9.5" />
+  <img src="https://img.shields.io/badge/version-1.9.6-brightgreen.svg" alt="Version 1.9.6" />
   <img src="https://img.shields.io/badge/manifest-MV3-blue.svg" alt="Manifest V3" />
   <img src="https://img.shields.io/badge/community-CS2JP-red.svg" alt="CS2JP" />
   <img src="https://img.shields.io/badge/status-active-success.svg" alt="Status Active" />
@@ -74,7 +74,10 @@ Chrome、Microsoft Edge、Brave など Chromium 系ブラウザに対応して�
 * **アンチスナイプ遅延**: 配信者向けにマッチ検索開始を2〜7秒ランダムに遅延させる保護機能。
 * **満員時緊急キャンセル**: 検索中にウラジオストクが満員になった場合、自動で安全に離脱。
 
-### 3. 🗣️ チーム言語レーダー & VCアドバイザー (Team Comms Radar)
+### 3. 🗣️ チーム言語レーダー & ルームチャット自動翻訳 (Team Comms & Chat Translator)
+* **ルームチャット自動翻訳 (RU ➔ 日本語/英語)**: マッチルーム内のロシア語チャットをリアルタイムで自動翻訳し、メッセージ直下にインライン表示（APIキー不要・キャッシュ対応）。
+* **全8マップ対応 CS2コールアウト専用辞書**: Dust2 / Mirage / Nuke / Ancient / Inferno / Anubis / Cache / Vertigo の各ポジション名やロシア語スラングを自然なCS2JPカタカナ（例: `ケイブ`, `ミッド`, `ウィンドウ`, `Bロング(ライト)`）に最適化して翻訳。
+* **柔軟なオプション**: 「自分の発言を翻訳しない」や「英語メッセージも翻訳 (EN ➔ 日本語)」の個別トグルを搭載。
 * **公式バッチAPI & DOM国旗解析**: 味方プレイヤーの国籍・国旗を瞬時に検出（🇯🇵 日本、🇷🇺 ロシア、🇰🇿 カザフスタン、🇲🇳 モンゴル等）。
 * **VC推奨言語アドバイザー**: ロスター構成から最適なコール方針を提案（`🇯🇵 日本語VC推奨` / `🇯🇵🇬🇧 日英併用` / `🌐 RU/EN Calls` / `🇬🇧 英語コール`）。
 * **リアルタイム同期**: ルームを開いた瞬間にポップアップおよびDiscordへ国旗サマリー（例: `🇷🇺 RU (2) • 🇯🇵 JP (1)`）を表示。
